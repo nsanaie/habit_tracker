@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dev-dist/
+.vercel/
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+supabase_pass.txt
+
+*.local
+.DS_Store
