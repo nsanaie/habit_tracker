@@ -1,14 +1,14 @@
 import { useState } from "react";
 import * as actions from "./store/store";
 import { useApp } from "./store/useApp";
-import { FONT, P } from "./theme";
+import { AMBER, FONT, P } from "./theme";
 
 /**
  * Magic-link sign-in. Shown only when Supabase is configured and there is
  * no session (and no cached snapshot to fall back on).
  */
 export function AuthScreen() {
-  const { status } = useApp();
+  const { status, authNotice } = useApp();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,6 +28,14 @@ export function AuthScreen() {
       <div className="mt-1 mb-8" style={{ fontSize: 13, color: P.dim }}>
         Sign in to sync your habits.
       </div>
+      {authNotice && (
+        <div
+          className="mb-5 px-4 py-3 rounded-xl text-center"
+          style={{ background: AMBER.bg, color: AMBER.text, border: `1px solid ${AMBER.border}`, fontSize: 12, maxWidth: 320 }}
+        >
+          {authNotice}
+        </div>
+      )}
       {status === "sent" ? (
         <div className="text-center" style={{ color: P.dim, fontSize: 14, maxWidth: 300 }}>
           Check your email — tap the magic link on this device to finish signing in.

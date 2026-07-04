@@ -34,6 +34,7 @@ export interface SyncHandlers {
   setUserEmail(e: string | null): void;
   setOnline(b: boolean): void;
   setPending(n: number): void;
+  setAuthNotice(msg: string | null): void;
 }
 
 export const hasBackend = hasSupabase;
@@ -77,6 +78,19 @@ export function initSync(h: SyncHandlers): void {
 
     const { data } = await supabase.auth.getSession();
     applySession(data.session);
+
+    // A magic link landed here but sign-in didn't complete (supabase-js
+    // strips the ?code param on success). Typical causes: the link was
+    // opened in a different browser than the one that requested it, or
+    // the project's Site URL / Redirect URLs aren't configured for this
+    // origin. Surface it instead of failing silently.
+    if (!data.session && new URLSearchParams(window.location.search).has("code")) {
+      handlers?.setAuthNotice(
+        "That sign-in link couldn't be completed in this browser. Request a new magic link below and open it on this device."
+      );
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+
     supabase.auth.onAuthStateChange((event, s) => {
       // ignore token refreshes; only react to sign-in/out transitions
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "INITIAL_SESSION") {

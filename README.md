@@ -62,6 +62,21 @@ npm run build      # type-check + production build + service worker
 4. Launch from the home screen: standalone, dark status bar, safe-area
    aware. You stay signed in; the session refreshes itself.
 
+### Troubleshooting: magic link redirects to `http://localhost:3000`
+
+That is Supabase's **default Site URL** — it means step 1.4 hasn't been
+applied to your project. The app already sends the correct
+`emailRedirectTo`, but Supabase only honors it for allow-listed URLs and
+otherwise falls back to the Site URL. In the dashboard, open
+*Authentication → URL Configuration* and:
+
+1. Set **Site URL** to your Vercel domain, e.g. `https://your-app.vercel.app`.
+2. Add **Redirect URLs**: `https://your-app.vercel.app/**` and
+   `http://localhost:5173/**` (for local dev).
+
+New magic links take effect immediately; links already sent keep the old
+redirect, so request a fresh one.
+
 ## How it works
 
 - **Days are device-local.** Day keys (`YYYY-MM-DD`) come from local
