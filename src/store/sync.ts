@@ -16,6 +16,7 @@ import {
   type PausePeriodRow,
 } from "../lib/supabase";
 import type { CompMap, Habit, PausePeriod } from "../lib/types";
+import { idbClear, idbGet, idbSet } from "./idb";
 import { coalesceKey, type Op } from "./ops";
 import { seedData } from "./seed";
 
@@ -43,6 +44,9 @@ let queue: Op[] = [];
 let flushing = false;
 
 const setPending = () => handlers?.setPending(queue.length);
+const persistQueue = () => {
+  if (hasSupabase) void idbSet("outbox", queue);
+};
 
 /* ---------------- init ---------------- */
 
@@ -55,6 +59,22 @@ export function initSync(h: SyncHandlers): void {
     return;
   }
   void (async () => {
+    // cold launch (possibly offline): show cached data + restore the queue
+    // before any network round-trip
+    const [snap, box] = await Promise.all([
+      idbGet<Snapshot>("snapshot"),
+      idbGet<Op[]>("outbox"),
+    ]);
+    if (box && box.length > 0) {
+      queue = box;
+      setPending();
+    }
+    if (snap) {
+      snapHydrated = true;
+      h.hydrate(snap);
+      h.setStatus("ready");
+    }
+
     const { data } = await supabase.auth.getSession();
     applySession(data.session);
     supabase.auth.onAuthStateChange((event, s) => {
@@ -69,8 +89,12 @@ export function initSync(h: SyncHandlers): void {
 }
 
 let hadSession = false;
+let snapHydrated = false;
 function applySession(s: Session | null): void {
   session = s;
+  // offline with cached data: don't bounce to the login screen just
+  // because the session couldn't be confirmed right now
+  if (!s && snapHydrated && typeof navigator !== "undefined" && !navigator.onLine) return;
   if (s) {
     handlers?.setUserEmail(s.user.email ?? null);
     handlers?.setStatus("ready");
@@ -176,6 +200,7 @@ export function enqueue(op: Op): void {
   if (idx >= 0) queue[idx] = op; // newer write wins, order preserved
   else queue.push(op);
   setPending();
+  persistQueue();
   void flush();
 }
 
@@ -255,11 +280,13 @@ async function flush(): Promise<void> {
         await execOp(op);
         queue.shift();
         setPending();
+        persistQueue();
       } catch (e) {
         if (isRetryable(e)) break; // keep queued, retry on next kick
         console.error("dropping unsyncable op", op, e);
         queue.shift();
         setPending();
+        persistQueue();
       }
     }
   } finally {
@@ -275,8 +302,8 @@ export function kickSync(): void {
   })();
 }
 
-export function persistSnapshot(_snap: Snapshot): void {
-  /* IndexedDB persistence lands with the offline layer */
+export function persistSnapshot(snap: Snapshot): void {
+  if (hasSupabase) void idbSet("snapshot", snap);
 }
 
 /* ---------------- auth ---------------- */
@@ -295,5 +322,6 @@ export async function signInWithEmail(email: string): Promise<{ error?: string }
 export async function signOutUser(): Promise<void> {
   queue = [];
   setPending();
+  await idbClear();
   await supabase?.auth.signOut();
 }
