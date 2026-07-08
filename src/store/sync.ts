@@ -20,7 +20,7 @@ import { idbClear, idbGet, idbSet } from "./idb";
 import { coalesceKey, type Op } from "./ops";
 import { seedData } from "./seed";
 
-export type AuthStatus = "loading" | "signedout" | "sent" | "ready";
+export type AuthStatus = "loading" | "signedout" | "ready";
 
 export interface Snapshot {
   habits: Habit[];
@@ -34,7 +34,6 @@ export interface SyncHandlers {
   setUserEmail(e: string | null): void;
   setOnline(b: boolean): void;
   setPending(n: number): void;
-  setAuthNotice(msg: string | null): void;
 }
 
 export const hasBackend = hasSupabase;
@@ -78,18 +77,6 @@ export function initSync(h: SyncHandlers): void {
 
     const { data } = await supabase.auth.getSession();
     applySession(data.session);
-
-    // A magic link landed here but sign-in didn't complete (supabase-js
-    // strips the ?code param on success). Typical causes: the link was
-    // opened in a different browser than the one that requested it, or
-    // the project's Site URL / Redirect URLs aren't configured for this
-    // origin. Surface it instead of failing silently.
-    if (!data.session && new URLSearchParams(window.location.search).has("code")) {
-      handlers?.setAuthNotice(
-        "That sign-in link couldn't be completed in this browser. Request a new magic link below and open it on this device."
-      );
-      window.history.replaceState(null, "", window.location.pathname);
-    }
 
     supabase.auth.onAuthStateChange((event, s) => {
       // ignore token refreshes; only react to sign-in/out transitions
@@ -322,15 +309,30 @@ export function persistSnapshot(snap: Snapshot): void {
 
 /* ---------------- auth ---------------- */
 
-export async function signInWithEmail(email: string): Promise<{ error?: string }> {
-  if (!supabase) {
-    return { error: "Supabase is not configured — set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY." };
-  }
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: window.location.origin },
-  });
+const NOT_CONFIGURED = "Supabase is not configured — set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY.";
+
+export async function signInWithPassword(email: string, password: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: NOT_CONFIGURED };
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  // onAuthStateChange(SIGNED_IN) drives hydration; nothing to do on success
   return error ? { error: error.message } : {};
+}
+
+export async function signUpWithPassword(email: string, password: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: NOT_CONFIGURED };
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) return { error: error.message };
+  // With email confirmation disabled, signUp returns a live session and
+  // fires SIGNED_IN. If confirmation is still on, no session comes back —
+  // tell the user to turn it off (a magic-link confirm reintroduces the
+  // very cross-browser problem we moved away from).
+  if (!data.session) {
+    return {
+      error:
+        "Account created but not signed in. Disable “Confirm email” in Supabase → Authentication → Providers → Email, then sign in.",
+    };
+  }
+  return {};
 }
 
 export async function signOutUser(): Promise<void> {

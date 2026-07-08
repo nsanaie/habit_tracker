@@ -2,7 +2,7 @@
 
 A mobile-first habit tracker built to live on an iPhone home screen via
 Safari's **Add to Home Screen**. Vite + React + TypeScript, Supabase
-(Postgres + magic-link auth, RLS), offline-first with a service worker and
+(Postgres + email/password auth, RLS), offline-first with a service worker and
 IndexedDB, deployed on Vercel.
 
 Without Supabase env vars the app runs in **demo mode** with seeded local
@@ -25,15 +25,14 @@ npm run build      # type-check + production build + service worker
    and run it. This creates `habits`, `completions`, and `pause_periods`
    with row-level security (`user_id = auth.uid()` on everything;
    `user_id` defaults to `auth.uid()` so the client never sends it).
-3. **Auth:** under *Authentication → Sign In / Up*, make sure the **Email**
-   provider is enabled. Magic links are the default — no password setup
-   needed. Optionally disable "Confirm email" double-opt-in friction under
-   the email provider settings.
-4. **Redirect URLs:** under *Authentication → URL Configuration*:
-   - Set **Site URL** to your Vercel domain (e.g. `https://form-yourname.vercel.app`).
-   - Add to **Redirect URLs**: your Vercel domain and, for local dev,
-     `http://localhost:5173`.
-5. **Keys:** copy *Settings → API* → Project URL + `anon` public key into
+3. **Auth:** under *Authentication → Providers → Email*, make sure the
+   **Email** provider is enabled and turn **"Confirm email" OFF**. This is
+   the key setting: with it off, sign-up creates the account and signs you
+   in immediately, entirely inside the app — no confirmation email, no
+   redirect, nothing ever opens in a separate browser tab. (Safe here
+   because it's a single-user app behind RLS; each account only ever sees
+   its own data.)
+4. **Keys:** copy *Settings → API* → Project URL + `anon` public key into
    `.env` (see [`.env.example`](.env.example)):
 
    ```
@@ -49,33 +48,30 @@ npm run build      # type-check + production build + service worker
    *Project → Settings → Environment Variables*.
 3. Deploy. [`vercel.json`](vercel.json) rewrites all routes to
    `index.html` for the SPA.
-4. Add the resulting domain to Supabase's redirect URLs (step 1.4) if you
-   haven't already.
 
 ## 3. Install on iPhone
 
 1. Open the deployed URL in **Safari**.
-2. Sign in with your email, tap the magic link from the email **on the
-   phone** (it must open in Safari so the session lands in the right
-   browser).
-3. Tap **Share → Add to Home Screen**.
-4. Launch from the home screen: standalone, dark status bar, safe-area
-   aware. You stay signed in; the session refreshes itself.
+2. Tap **Share → Add to Home Screen**.
+3. Launch from the home screen. Tap **First time? Create an account**,
+   enter your email + a password → you're straight in. (Do this in the
+   installed app rather than the Safari tab so the session is stored in
+   the app's own sandbox.)
+4. It's standalone, dark status bar, safe-area aware, and stays signed
+   in — sessions persist and auto-refresh, so it's a one-time step.
 
-### Troubleshooting: magic link redirects to `http://localhost:3000`
+Authentication is **email + password**, handled entirely in-app — there
+is no magic link and nothing ever opens in a separate browser tab, which
+keeps the installed PWA feeling native. (Magic links can't do this on
+iOS: a link tapped in Mail always opens in Safari, not your home-screen
+app, so the session lands in the wrong storage sandbox.)
 
-That is Supabase's **default Site URL** — it means step 1.4 hasn't been
-applied to your project. The app already sends the correct
-`emailRedirectTo`, but Supabase only honors it for allow-listed URLs and
-otherwise falls back to the Site URL. In the dashboard, open
-*Authentication → URL Configuration* and:
+### Troubleshooting
 
-1. Set **Site URL** to your Vercel domain, e.g. `https://your-app.vercel.app`.
-2. Add **Redirect URLs**: `https://your-app.vercel.app/**` and
-   `http://localhost:5173/**` (for local dev).
-
-New magic links take effect immediately; links already sent keep the old
-redirect, so request a fresh one.
+- **"Account created but not signed in"** on sign-up → *"Confirm email"*
+  is still ON in Supabase. Turn it off (step 1.3), then sign in.
+- **"Invalid login credentials"** → wrong email/password, or the account
+  doesn't exist yet — use *First time? Create an account*.
 
 ## How it works
 

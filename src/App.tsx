@@ -52,7 +52,7 @@ export default function App() {
     );
   }
 
-  if (state.status === "signedout" || state.status === "sent") return <AuthScreen />;
+  if (state.status === "signedout") return <AuthScreen />;
 
   const categories = deriveCategories(state.habits);
 

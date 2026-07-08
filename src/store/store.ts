@@ -19,7 +19,6 @@ export interface AppState {
   today: string;
   online: boolean;
   pending: number;
-  authNotice: string | null;
 }
 
 let state: AppState = {
@@ -32,7 +31,6 @@ let state: AppState = {
   today: todayKey(),
   online: typeof navigator === "undefined" ? true : navigator.onLine,
   pending: 0,
-  authNotice: null,
 };
 
 const listeners = new Set<() => void>();
@@ -71,7 +69,6 @@ export function initStore(): void {
     setUserEmail: (userEmail) => set({ userEmail }),
     setOnline: (online) => set({ online }),
     setPending: (pending) => set({ pending }),
-    setAuthNotice: (authNotice) => set({ authNotice }),
   });
   if (typeof window !== "undefined") {
     window.addEventListener("online", () => {
@@ -207,10 +204,12 @@ export const habitPausedOn = (h: Habit, k: string): boolean => isPausedOn(h.id, 
 
 /* ---------------- auth ---------------- */
 
-export async function signIn(email: string): Promise<{ error?: string }> {
-  const res = await sync.signInWithEmail(email);
-  if (!res.error) set({ status: "sent", authNotice: null });
-  return res;
+export function signIn(email: string, password: string): Promise<{ error?: string }> {
+  return sync.signInWithPassword(email, password);
+}
+
+export function signUp(email: string, password: string): Promise<{ error?: string }> {
+  return sync.signUpWithPassword(email, password);
 }
 
 export async function signOut(): Promise<void> {

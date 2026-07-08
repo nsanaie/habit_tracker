@@ -11,8 +11,8 @@ export const supabase: SupabaseClient | null = hasSupabase
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
-        flowType: "pkce",
+        // password auth only — no URL-based (magic link / OAuth) callback
+        detectSessionInUrl: false,
       },
     })
   : null;
